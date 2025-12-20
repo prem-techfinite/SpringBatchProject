@@ -1,5 +1,6 @@
 package com.batchprocess.test.batch.config;
 
+import com.batchprocess.test.batch.writer.EmployeeMultiCsvWriter;
 import com.batchprocess.test.entity.Employee;
 import com.batchprocess.test.service.DTOs.EmployeeDTO;
 import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
@@ -12,8 +13,11 @@ import org.springframework.batch.infrastructure.item.ItemWriter;
 import org.springframework.batch.infrastructure.item.database.JpaItemWriter;
 import org.springframework.batch.infrastructure.item.file.FlatFileItemReader;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.transaction.PlatformTransactionManager;
 
 
@@ -27,6 +31,7 @@ public class EmployeeBatchConfig {
     @Autowired
     private FlatFileItemReader reader;
 
+    @Qualifier("employeeProcessor")
     @Autowired
     private ItemProcessor processor;
 
@@ -34,10 +39,10 @@ public class EmployeeBatchConfig {
     private JpaItemWriter writer;
 
     @Bean
-    public Step employeeStep(
+    public Step csvToDbStep(
             JobRepository jobRepository,
             PlatformTransactionManager jpaTransactionManager,
-            ItemReader<EmployeeDTO> employeeReader,
+            @Qualifier("csvEmployeeReader") ItemReader<EmployeeDTO> employeeReader,
             ItemProcessor<EmployeeDTO, Employee> employeeProcessor,
             ItemWriter<Employee> employeeWriter
     ) {
@@ -47,6 +52,40 @@ public class EmployeeBatchConfig {
                 .processor(employeeProcessor)
                 .writer(employeeWriter)
                 .transactionManager(jpaTransactionManager)
+                .build();
+    }
+
+    @Bean(name = "dbToCSVStep")
+    public Step dbToCSVStep(JobRepository jobRepository,
+                            PlatformTransactionManager jpaTransactionManager,
+                            @Qualifier("dbEmployeeReader") ItemReader<Employee> dbreader,
+                            ItemProcessor<Employee,EmployeeDTO> employeeDTOItemProcessor,
+                            @Qualifier("employeeCsvWriter") ItemWriter<EmployeeDTO> employeeCSVItemWriter) {
+
+        return new StepBuilder("employeeCsvToDbStep",jobRepository)
+                .<Employee, EmployeeDTO>chunk(50)
+                .reader(dbreader)
+                .processor(employeeDTOItemProcessor)
+                .writer(employeeCSVItemWriter)
+                .transactionManager(jpaTransactionManager).build();
+    }
+
+    @Bean(name = "multiCsvStep")
+    public Step multiCsvStep(
+            JobRepository jobRepository,
+            PlatformTransactionManager jpaTransactionManager,
+            @Qualifier("dbEmployeeReader") ItemReader<Employee> reader,
+            ItemProcessor<Employee, EmployeeDTO> processor,
+            EmployeeMultiCsvWriter writer,
+            AsyncTaskExecutor taskExecutor
+    ) {
+        return new StepBuilder("multiCsvStep", jobRepository)
+                .<Employee, EmployeeDTO>chunk(500)
+                .reader(reader)
+                .processor(processor)
+                .writer(writer)
+                .taskExecutor(taskExecutor) 
+                .transactionManager(jpaTransactionManager)// ✅ async
                 .build();
     }
 

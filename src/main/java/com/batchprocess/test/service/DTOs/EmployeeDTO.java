@@ -1,10 +1,12 @@
 package com.batchprocess.test.service.DTOs;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 
 @Setter
 @Getter
+@NoArgsConstructor
+@AllArgsConstructor
+@RequiredArgsConstructor
 public class EmployeeDTO {
 
     private Long id;
